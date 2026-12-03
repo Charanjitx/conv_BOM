@@ -66,3 +66,9 @@ ollama pull nomic-embed-text
 Leave `OPENAI_API_KEY` empty and set `OLLAMA_OPENAI_URL=http://host.docker.internal:11434/v1` in `.env` for Docker, or `http://127.0.0.1:11434/v1` if FastAPI is running directly. On Linux, the Ollama listener must be reachable from the container. Run FastAPI directly if Ollama is only bound to localhost. Restart the app service after setting variables. LangChain uses Ollama's OpenAI-compatible chat and embedding endpoints. Re-upload a batch if you want it indexed with the current embedding model. Existing batches remain reviewable.
 
 Hosted OpenAI usage requires available API credit or billing. Eligible promotional credits can cover usage. ChatGPT subscription billing is separate. Inventory and procurement recommendations work regardless of AI configuration.
+
+## Streamlit Community Cloud
+
+Deploy branch `main` with **Main file path** set to `streamlit_app.py`. To start locally, install `requirements.txt` and run `streamlit run streamlit_app.py`. Load the AED sample batch and stock to demonstrate the BOM, inventory, and purchase planner.
+
+The Streamlit app uses rule-based extraction for sample-format BOQs and stores inventory changes in the current browser session. Use the Docker deployment for PostgreSQL persistence, batch history, and optional AI extraction.
