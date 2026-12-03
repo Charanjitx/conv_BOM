@@ -1,0 +1,7 @@
+RFP M-204 — Mechanical fit-out
+Unit rate column uses ISO currency codes. Rates exclude taxes.
+Item | Quantity | Unit | Unit Rate
+GI rectangular duct | 120 | m² | AED 85
+Volume control damper | 14 | pcs | AED 185
+Acoustic insulation | 95 | m² | AED 42
+Flexible duct connector | 20 | pcs

@@ -1,0 +1,6 @@
+RFP E-118 — Electrical distribution
+Item | Quantity | Unit | Unit Rate
+LED panel light | 48 | pcs | AED 120
+FRLS copper cable | 450 | m | AED 7.2
+Cable tray | 60 | m | AED 54
+Distribution board | 3 | pcs | AED 780

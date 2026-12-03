@@ -1,0 +1,175 @@
+{
+  "files": [
+    {
+      "name": "electrical-schedule.txt",
+      "text": "RFP E-118 — Electrical distribution\nItem | Quantity | Unit | Unit Rate\nLED panel light | 48 | pcs | AED 120\nFRLS copper cable | 450 | m | AED 7.2\nCable tray | 60 | m | AED 54\nDistribution board | 3 | pcs | AED 780\n"
+    },
+    {
+      "name": "mechanical-rfp.txt",
+      "text": "RFP M-204 — Mechanical fit-out\nUnit rate column uses ISO currency codes. Rates exclude taxes.\nItem | Quantity | Unit | Unit Rate\nGI rectangular duct | 120 | m² | AED 85\nVolume control damper | 14 | pcs | AED 185\nAcoustic insulation | 95 | m² | AED 42\nFlexible duct connector | 20 | pcs\n"
+    },
+    {
+      "name": "plumbing-boq.csv",
+      "text": "Item,Quantity,Unit,Unit Rate\nCPVC pipe,180,m,AED 16.5\nBall valve,12,pcs,AED 64\nFloor drain,10,pcs\n"
+    }
+  ],
+  "documents": [
+    {
+      "id": "sample-0",
+      "filename": "electrical-schedule.txt",
+      "status": "complete",
+      "reviews": {},
+      "result": {
+        "rows": [
+          {
+            "item": "LED panel light",
+            "quantity": "48",
+            "unit": "pcs",
+            "rate": "120",
+            "currency": "AED",
+            "amount": "5760",
+            "quote": "LED panel light | 48 | pcs | AED 120",
+            "location": "Document",
+            "chunk": 1
+          },
+          {
+            "item": "FRLS copper cable",
+            "quantity": "450",
+            "unit": "m",
+            "rate": "7.2",
+            "currency": "AED",
+            "amount": "3240.0",
+            "quote": "FRLS copper cable | 450 | m | AED 7.2",
+            "location": "Document",
+            "chunk": 1
+          },
+          {
+            "item": "Cable tray",
+            "quantity": "60",
+            "unit": "m",
+            "rate": "54",
+            "currency": "AED",
+            "amount": "3240",
+            "quote": "Cable tray | 60 | m | AED 54",
+            "location": "Document",
+            "chunk": 1
+          },
+          {
+            "item": "Distribution board",
+            "quantity": "3",
+            "unit": "pcs",
+            "rate": "780",
+            "currency": "AED",
+            "amount": "2340",
+            "quote": "Distribution board | 3 | pcs | AED 780",
+            "location": "Document",
+            "chunk": 1
+          }
+        ],
+        "rejected": 0,
+        "chunks": 1
+      }
+    },
+    {
+      "id": "sample-1",
+      "filename": "mechanical-rfp.txt",
+      "status": "complete",
+      "reviews": {},
+      "result": {
+        "rows": [
+          {
+            "item": "GI rectangular duct",
+            "quantity": "120",
+            "unit": "m²",
+            "rate": "85",
+            "currency": "AED",
+            "amount": "10200",
+            "quote": "GI rectangular duct | 120 | m² | AED 85",
+            "location": "Document",
+            "chunk": 1
+          },
+          {
+            "item": "Volume control damper",
+            "quantity": "14",
+            "unit": "pcs",
+            "rate": "185",
+            "currency": "AED",
+            "amount": "2590",
+            "quote": "Volume control damper | 14 | pcs | AED 185",
+            "location": "Document",
+            "chunk": 1
+          },
+          {
+            "item": "Acoustic insulation",
+            "quantity": "95",
+            "unit": "m²",
+            "rate": "42",
+            "currency": "AED",
+            "amount": "3990",
+            "quote": "Acoustic insulation | 95 | m² | AED 42",
+            "location": "Document",
+            "chunk": 1
+          },
+          {
+            "item": "Flexible duct connector",
+            "quantity": "20",
+            "unit": "pcs",
+            "rate": null,
+            "currency": null,
+            "amount": null,
+            "quote": "Flexible duct connector | 20 | pcs",
+            "location": "Document",
+            "chunk": 1
+          }
+        ],
+        "rejected": 0,
+        "chunks": 1
+      }
+    },
+    {
+      "id": "sample-2",
+      "filename": "plumbing-boq.csv",
+      "status": "complete",
+      "reviews": {},
+      "result": {
+        "rows": [
+          {
+            "item": "CPVC pipe",
+            "quantity": "180",
+            "unit": "m",
+            "rate": "16.5",
+            "currency": "AED",
+            "amount": "2970.0",
+            "quote": "CPVC pipe | 180 | m | AED 16.5",
+            "location": "Document",
+            "chunk": 1
+          },
+          {
+            "item": "Ball valve",
+            "quantity": "12",
+            "unit": "pcs",
+            "rate": "64",
+            "currency": "AED",
+            "amount": "768",
+            "quote": "Ball valve | 12 | pcs | AED 64",
+            "location": "Document",
+            "chunk": 1
+          },
+          {
+            "item": "Floor drain",
+            "quantity": "10",
+            "unit": "pcs",
+            "rate": null,
+            "currency": null,
+            "amount": null,
+            "quote": "Floor drain | 10 | pcs",
+            "location": "Document",
+            "chunk": 1
+          }
+        ],
+        "rejected": 0,
+        "chunks": 1
+      }
+    }
+  ]
+}

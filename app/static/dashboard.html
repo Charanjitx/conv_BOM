@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Intelligent Estimator</title>
+<style>
+:root{color-scheme:light;--ink:#142b27;--muted:#516561;--line:#dce6e2;--green:#115b48;--soft:#e8f3ee;--paper:#f4f7f5;--white:#fff}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}button,input{font:inherit}button{cursor:pointer}button:disabled{cursor:default;opacity:.5}button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #328c74;outline-offset:3px}
+header{background:#102f29;color:#fff}nav,main,.hero{max-width:1220px;margin:auto;padding-inline:32px}nav{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #41605a;padding-block:17px}.brand{font-weight:750;display:flex;align-items:center;gap:11px}.mark{display:grid;place-items:center;width:32px;height:32px;background:#c7ebd8;color:#133e32;border-radius:8px;font-weight:850}.mode{font-size:12px;border:1px solid #65857b;border-radius:20px;padding:4px 10px;color:#daf0e6}.hero{padding-block:40px 48px}.hero p{color:#c5ddd4;margin:9px 0 0;max-width:670px}h1{font-size:clamp(30px,5vw,49px);letter-spacing:-.055em;line-height:1.08;margin:0}.layout{display:grid;grid-template-columns:310px minmax(0,1fr);gap:22px;padding-block:27px 45px}.sidebar,.workspace{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:16px;align-content:start}.card,.metric{background:var(--white);border:1px solid var(--line);border-radius:13px}.card{padding:19px}.card h2{font-size:18px;letter-spacing:-.02em;margin:0 0 5px}.muted{color:var(--muted);font-size:13px}.card p{margin:6px 0 14px}.btn{border:1px solid var(--line);background:white;border-radius:8px;color:var(--ink);font-weight:650;padding:8px 12px;white-space:nowrap}.primary{background:var(--green);border-color:var(--green);color:white}.full{width:100%;margin-top:8px}.drop{border:1px dashed #8caea1;background:#f5faf7;border-radius:8px;padding:10px;margin:12px 0 4px;width:100%;color:var(--ink);font-size:12px}.drop::file-selector-button{margin-right:6px;background:white;border:1px solid var(--line);border-radius:5px;padding:5px}.field{padding:8px 10px;border:1px solid #aabdb6;border-radius:8px;width:100%;min-width:0}.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.metric{padding:14px 16px}.metric strong{display:block;font-size:clamp(15px,2.4vw,25px);letter-spacing:-.035em;overflow-wrap:anywhere}.metric span{display:block;color:var(--muted);font-size:12px}.toolbar,.searchbar{display:flex;align-items:center;justify-content:space-between;gap:9px}.table-card{padding:0}.table-card .toolbar,.table-card .notes{padding:16px 18px}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left;font-size:13px}th{background:#edf4f0;color:#425751;font-size:11px;text-transform:uppercase;letter-spacing:.055em;white-space:nowrap}th,td{padding:10px 11px;border-top:1px solid var(--line);vertical-align:top}td:first-child{font-weight:650;min-width:145px}td:nth-child(2),td:nth-child(3),td:nth-child(4){white-space:nowrap;font-variant-numeric:tabular-nums}td:last-child{min-width:140px}summary{color:var(--green);cursor:pointer}blockquote{margin:6px 0;padding:7px 9px;border-left:2px solid #8caea1;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}.batch-list{list-style:none;margin:10px 0 2px;padding:0}.batch-list li{border-top:1px solid var(--line);padding:8px 0;display:grid;gap:2px;overflow-wrap:anywhere}.state{font-size:12px;font-weight:650;color:var(--green)}.error{color:#973923}.empty{padding:28px 18px;color:var(--muted);text-align:center}.notes{margin:0!important;border-top:1px solid var(--line)}#status{min-height:20px;margin:8px 0 0}ul#matches{list-style:none;margin:0;padding:0}#matches li{margin-top:9px}.hint{margin:0 0 6px!important}[hidden]{display:none!important}
+@media(max-width:850px){.layout{grid-template-columns:minmax(0,1fr)}.sidebar{grid-template-columns:repeat(2,minmax(0,1fr))}.hero,nav,main{padding-inline:20px}}@media(max-width:550px){.sidebar{grid-template-columns:1fr}.metric{padding:10px}.hero{padding-block:29px}.toolbar{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<header>
+<nav><div class="brand"><span class="mark" aria-hidden="true">IE</span> Intelligent Estimator</div><span class="mode" id="mode">Connecting</span></nav>
+<div class="hero"><h1>Automated Bill of Materials</h1><p>Turn procurement documents into a reviewable estimate with quantities, unit rates, and source evidence.</p></div>
+</header>
+<main class="layout">
+<aside class="sidebar">
+<section class="card"><h2>Process documents</h2>
+<p class="muted hint" id="upload-hint">PDF, DOCX, XLSX, CSV, TXT, or Markdown. Up to 10 files per batch.</p>
+<form id="token-form" hidden><label class="muted" for="token">Workspace access token</label><input class="field" id="token" type="password"><button class="btn full">Connect</button></form>
+<form id="upload" hidden><label class="muted" for="files">Choose files</label><input class="drop" id="files" type="file" multiple required accept=".pdf,.docx,.xlsx,.csv,.txt,.md"><button class="btn primary full" id="submit">Process batch</button></form>
+<button class="btn full" id="sample" disabled>Run sample batch</button><p class="muted" id="status" role="status"></p>
+</section>
+<section class="card"><h2>Batch activity</h2><p class="muted" id="batch-caption">Upload documents or run the sample batch.</p><ul class="batch-list" id="docs"></ul></section>
+</aside>
+<div class="workspace">
+<div class="metrics"><div class="metric"><span>Processed documents</span><strong id="processed">0 / 0</strong></div><div class="metric"><span>BOM line items</span><strong id="count">0</strong></div><div class="metric"><span>Priced subtotal</span><strong id="total">—</strong></div></div>
+<section class="card table-card"><div class="toolbar"><div><h2>Bill of materials</h2><div class="muted">Expand a source to check how a line was extracted.</div></div><button class="btn" id="export" disabled>Export CSV</button></div>
+<div class="empty" id="empty">Your line items will appear here.</div>
+<div class="scroll" id="table-wrap" hidden><table><thead><tr><th>Item</th><th>Qty</th><th>Unit rate</th><th>Amount</th><th>Source</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="notes muted" id="notes" hidden></p></section>
+<section class="card"><h2>Search evidence</h2><p class="muted hint" id="search-hint">Find source passages within the current batch.</p><form class="searchbar" id="search"><input class="field" id="query" aria-label="Search source documents" placeholder="e.g. duct or copper cable" required maxlength="500"><button class="btn" id="find" disabled>Search</button></form><ul id="matches" aria-live="polite"></ul></section>
+</div>
+</main>
+<script type="application/json" id="fixtures">{"files": [{"name": "electrical-schedule.txt", "text": "RFP E-118 \u2014 Electrical distribution\nItem | Quantity | Unit | Unit Rate\nLED panel light | 48 | pcs | AED 120\nFRLS copper cable | 450 | m | AED 7.2\nCable tray | 60 | m | AED 54\nDistribution board | 3 | pcs | AED 780\n"}, {"name": "mechanical-rfp.txt", "text": "RFP M-204 \u2014 Mechanical fit-out\nUnit rate column uses ISO currency codes. Rates exclude taxes.\nItem | Quantity | Unit | Unit Rate\nGI rectangular duct | 120 | m\u00b2 | AED 85\nVolume control damper | 14 | pcs | AED 185\nAcoustic insulation | 95 | m\u00b2 | AED 42\nFlexible duct connector | 20 | pcs\n"}, {"name": "plumbing-boq.csv", "text": "Item,Quantity,Unit,Unit Rate\nCPVC pipe,180,m,AED 16.5\nBall valve,12,pcs,AED 64\nFloor drain,10,pcs\n"}], "documents": [{"filename": "electrical-schedule.txt", "status": "complete", "result": {"rows": [{"item": "LED panel light", "quantity": "48", "unit": "pcs", "rate": "120", "currency": "AED", "amount": "5760", "quote": "LED panel light | 48 | pcs | AED 120", "location": "Document", "chunk": 1}, {"item": "FRLS copper cable", "quantity": "450", "unit": "m", "rate": "7.2", "currency": "AED", "amount": "3240.0", "quote": "FRLS copper cable | 450 | m | AED 7.2", "location": "Document", "chunk": 1}, {"item": "Cable tray", "quantity": "60", "unit": "m", "rate": "54", "currency": "AED", "amount": "3240", "quote": "Cable tray | 60 | m | AED 54", "location": "Document", "chunk": 1}, {"item": "Distribution board", "quantity": "3", "unit": "pcs", "rate": "780", "currency": "AED", "amount": "2340", "quote": "Distribution board | 3 | pcs | AED 780", "location": "Document", "chunk": 1}], "rejected": 0, "chunks": 1}}, {"filename": "mechanical-rfp.txt", "status": "complete", "result": {"rows": [{"item": "GI rectangular duct", "quantity": "120", "unit": "m\u00b2", "rate": "85", "currency": "AED", "amount": "10200", "quote": "GI rectangular duct | 120 | m\u00b2 | AED 85", "location": "Document", "chunk": 1}, {"item": "Volume control damper", "quantity": "14", "unit": "pcs", "rate": "185", "currency": "AED", "amount": "2590", "quote": "Volume control damper | 14 | pcs | AED 185", "location": "Document", "chunk": 1}, {"item": "Acoustic insulation", "quantity": "95", "unit": "m\u00b2", "rate": "42", "currency": "AED", "amount": "3990", "quote": "Acoustic insulation | 95 | m\u00b2 | AED 42", "location": "Document", "chunk": 1}, {"item": "Flexible duct connector", "quantity": "20", "unit": "pcs", "rate": null, "currency": null, "amount": null, "quote": "Flexible duct connector | 20 | pcs", "location": "Document", "chunk": 1}], "rejected": 0, "chunks": 1}}, {"filename": "plumbing-boq.csv", "status": "complete", "result": {"rows": [{"item": "CPVC pipe", "quantity": "180", "unit": "m", "rate": "16.5", "currency": "AED", "amount": "2970.0", "quote": "CPVC pipe | 180 | m | AED 16.5", "location": "Document", "chunk": 1}, {"item": "Ball valve", "quantity": "12", "unit": "pcs", "rate": "64", "currency": "AED", "amount": "768", "quote": "Ball valve | 12 | pcs | AED 64", "location": "Document", "chunk": 1}, {"item": "Floor drain", "quantity": "10", "unit": "pcs", "rate": null, "currency": null, "amount": null, "quote": "Floor drain | 10 | pcs", "location": "Document", "chunk": 1}], "rejected": 0, "chunks": 1}}]}</script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const offline = location.protocol === 'file:' || !['','/'].includes(location.pathname);
+const fixture = JSON.parse($('fixtures').textContent);
+let mode, id, headers = {}, timer, rows = [], revision = 0, searchVersion = 0, busy = false;
+function cell(tag, value, parent) {
+  const element = document.createElement(tag);
+  element.textContent = value; parent.append(element); return element;
+}
+function status(message, error = false) {
+  $('status').textContent = message; $('status').classList.toggle('error', error);
+}
+async function api(path, options = {}) {
+  const response = await fetch(path, {...options, headers: {...headers, ...options.headers}});
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(typeof error.detail === 'string' ? error.detail : 'Request failed (' + response.status + ').');
+  }
+  return response;
+}
+function render(documents) {
+  rows = documents.flatMap(doc => (doc.result?.rows || []).map(row => ({...row, filename: doc.filename})));
+  $('docs').replaceChildren(); $('rows').replaceChildren();
+  const done = documents.filter(doc => doc.status === 'complete').length;
+  const failed = documents.filter(doc => doc.status === 'failed').length;
+  $('processed').textContent = done + ' / ' + documents.length;
+  $('count').textContent = rows.length;
+  $('batch-caption').textContent = documents.length ? 'Current batch' : 'Upload documents or run the sample batch.';
+  for (const doc of documents) {
+    const li = cell('li', '', $('docs'));
+    cell('strong', doc.filename, li);
+    const label = {complete: (doc.result?.rows.length || 0) + ' lines extracted', queued: 'Queued or processing', failed: doc.error || 'Failed'};
+    cell('span', label[doc.status], li).className = 'state' + (doc.status === 'failed' ? ' error' : '');
+    if (doc.status === 'failed' && !offline) {
+      const retry = cell('button', 'Retry', li); retry.className = 'btn';
+      retry.onclick = async () => {
+        retry.disabled = true;
+        try { await api('/api/documents/' + doc.id + '/retry', {method:'POST'}); await refresh(revision); }
+        catch (error) { status(error.message, true); retry.disabled = false; }
+      };
+    }
+  }
+  const totals = new Map();
+  for (const row of rows) {
+    if (row.amount !== null) {
+      const [whole, fraction = ''] = row.amount.split('.');
+      const digits = BigInt(whole + fraction), scale = fraction.length;
+      const previous = totals.get(row.currency) || {digits:0n, scale:0};
+      const target = Math.max(scale, previous.scale);
+      totals.set(row.currency, {scale:target, digits: previous.digits * 10n ** BigInt(target-previous.scale) + digits * 10n ** BigInt(target-scale)});
+    }
+    const tr = cell('tr', '', $('rows'));
+    cell('td', row.item, tr);
+    cell('td', row.quantity + ' ' + row.unit, tr);
+    cell('td', row.rate === null ? '—' : [row.currency, row.rate].filter(Boolean).join(' '), tr);
+    cell('td', row.amount === null ? '—' : row.currency + ' ' + row.amount, tr);
+    const evidence = document.createElement('details');
+    cell('summary', row.location + ' · Chunk ' + row.chunk, evidence);
+    cell('small', row.filename, evidence);
+    cell('blockquote', row.quote, evidence);
+    cell('td', '', tr).append(evidence);
+  }
+  $('total').textContent = totals.size ? Array.from(totals, ([currency, {digits, scale}]) => {
+    const base = 10n ** BigInt(scale);
+    const fraction = scale ? (digits % base).toString().padStart(scale, '0').replace(/0+$/, '') : '';
+    return currency + ' ' + (digits / base).toLocaleString('en-AE') + (fraction ? '.' + fraction : '');
+  }).join(' / ') : '—';
+  const queued = documents.length - done - failed;
+  $('empty').hidden = rows.length > 0;
+  $('empty').textContent = queued ? 'Waiting for extracted line items…' : (documents.length ? 'No supported line items extracted.' : 'Your line items will appear here.');
+  $('table-wrap').hidden = !rows.length;
+  $('notes').hidden = !done;
+  const unpriced = rows.filter(row => row.amount === null).length;
+  const rejected = documents.reduce((sum, doc) => sum + (doc.result?.rejected || 0), 0);
+  $('notes').textContent = [unpriced ? unpriced + ' lines excluded from the priced subtotal because rate or currency is missing.' : '',
+    rejected ? rejected + ' proposed rows failed source checks.' : '', 'Review source evidence before using the estimate.'].filter(Boolean).join(' ');
+  $('export').disabled = !rows.length || queued > 0;
+  $('find').disabled = done === 0;
+  return queued;
+}
+function reset() {
+  revision++; searchVersion++; clearTimeout(timer); id = undefined;
+  $('matches').replaceChildren(); render([]); return revision;
+}
+async function refresh(version) {
+  clearTimeout(timer);
+  try {
+    const result = await (await api('/api/batches/' + id)).json();
+    if (version !== revision) return;
+    const pending = render(result.documents);
+    status(pending ? pending + ' documents remaining.' : 'Batch finished. Review the results below.');
+    if (pending) timer = setTimeout(() => refresh(version), 1200);
+  } catch (error) {
+    if (version !== revision) return;
+    status(error.message + ' Reconnecting…', true);
+    timer = setTimeout(() => refresh(version), 4000);
+  }
+}
+async function run(files) {
+  if (busy) return;
+  const version = reset();
+  if (offline) {
+    render(fixture.documents);
+    status('Sample results loaded. Open a source to review its evidence.');
+    return;
+  }
+  busy = true; $('submit').disabled = true; $('sample').disabled = true;
+  status('Uploading documents…');
+  try {
+    const form = new FormData();
+    for (const file of files) form.append('files', file);
+    const result = await (await api('/api/batches', {method:'POST', body:form})).json();
+    id = result.id; location.hash = id;
+    await refresh(version);
+  } catch (error) { status(error.message, true); }
+  finally { busy = false; $('submit').disabled = false; $('sample').disabled = false; }
+}
+$('upload').onsubmit = event => {event.preventDefault(); run($('files').files);};
+$('sample').onclick = () => run(fixture.files.map(file => new File([file.text], file.name)));
+$('search').onsubmit = async event => {
+  event.preventDefault();
+  const query = $('query').value.trim();
+  if (!query) return;
+  const version = ++searchVersion;
+  const list = $('matches'); list.replaceChildren();
+  try {
+    const matches = offline
+      ? rows.filter(row => row.quote.toLowerCase().includes(query.toLowerCase())).slice(0,6)
+         .map(row => ({body:row.quote, filename:row.filename, location:row.location}))
+      : await (await api('/api/batches/' + id + '/search', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({query})})).json();
+    if (version !== searchVersion) return;
+    if (!matches.length) cell('li', 'No matching passages.', list);
+    for (const match of matches) {
+      const li = cell('li', '', list);
+      cell('strong', match.filename + ' · ' + match.location, li);
+      cell('blockquote', match.body, li);
+    }
+  } catch (error) { if (version === searchVersion) cell('li', error.message, list).className = 'error'; }
+};
+function csv(value) {
+  const string = String(value ?? '');
+  return '"' + (/^\s*[=+\-@]/.test(string) ? "'" : '') + string.replaceAll('"','""') + '"';
+}
+$('export').onclick = async () => {
+  try {
+    const fields = ['filename','item','quantity','unit','rate','currency','amount','location','quote'];
+    const file = offline
+      ? new Blob([['document,' + fields.slice(1).join(','), ...rows.map(row => fields.map(f => csv(row[f])).join(','))].join('\r\n')], {type:'text/csv'})
+      : await (await api('/api/batches/' + id + '/bom.csv')).blob();
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a'); link.href = url; link.download = 'bom.csv';
+    document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) { status(error.message, true); }
+};
+async function init() {
+  if (offline) {
+    $('mode').textContent = 'Offline sample demo';
+    $('upload-hint').textContent = 'Explore sample results generated from three procurement documents.';
+    $('search-hint').textContent = 'Find a word or phrase in the sample source excerpts.';
+    $('sample').textContent = 'Load sample batch'; $('sample').disabled = false; return;
+  }
+  try {
+    ({mode} = await (await api('/api/info')).json());
+    $('mode').textContent = mode === 'live' ? 'OpenAI · pgvector' : 'Rule-based demo';
+    $('upload').hidden = false; $('token-form').hidden = true; $('sample').disabled = false;
+    $('search-hint').textContent = mode === 'live' ? 'Semantically search source chunks in the current batch.' : 'Find a word or phrase in extracted source excerpts.';
+    status('');
+    const saved = location.hash.slice(1);
+    if (/^[a-f0-9-]{36}$/i.test(saved)) { id = saved; await refresh(revision); }
+  } catch (error) {
+    $('mode').textContent = 'Disconnected'; $('token-form').hidden = !error.message.includes('token'); status(error.message, true);
+  }
+}
+$('token-form').onsubmit = event => {
+  event.preventDefault(); headers = {Authorization:'Bearer ' + $('token').value}; $('token').value = ''; init();
+};
+init();
+</script>
+</body>
+</html>
