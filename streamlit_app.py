@@ -1,194 +1,229 @@
-"""Streamlit Community Cloud entrypoint for the AED estimator demo."""
-import csv
-import io
-from datetime import date, timedelta
+"""Host the shared AED estimator dashboard on Streamlit Community Cloud."""
+import base64
+import re
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from uuid import uuid4
 
 import streamlit as st
+from fastapi.encoders import jsonable_encoder
+from pydantic import ValidationError
+from streamlit.components.v1 import declare_component
 
-from app.inventory import Need, recommendation
+from app.inventory import Item, Movement, Need, Quote, output, recommendation
+from app.main import Review
 from app.pipeline import SUPPORTED, extract_demo, read_chunks, validate_rows
 
 ROOT = Path(__file__).resolve().parent
-RECOMMENDATIONS = {
-    "BUY_NOW": "Buy now", "WAIT": "Wait", "HOLD": "Hold inventory", "REQUEST_QUOTES": "Request quotes",
-}
+dashboard = declare_component("estimator_workspace", path=str(ROOT / "streamlit_ui"))
+ID = r"[0-9a-f-]{36}"
 
 
-def process(files):
-    rows, errors = [], []
-    for name, data in files:
-        try:
-            if Path(name).suffix.lower() not in SUPPORTED or not 0 < len(data) <= 8_000_000:
-                raise ValueError("Choose a supported document up to 8 MB.")
-            chunks = read_chunks(name, data)
-            extracted, _ = validate_rows(extract_demo(chunks), chunks)
-            if not extracted:
-                errors.append(f"{name}: No sample-format line items found.")
-            rows.extend({**row, "document": name} for row in extracted)
-        except ValueError as exc:
-            errors.append(f"{name}: {exc}")
-        except Exception:
-            errors.append(f"{name}: Unable to read this document.")
-    return rows, errors
+class RequestError(ValueError):
+    def __init__(self, message, status=400):
+        super().__init__(message)
+        self.status = status
 
 
-def csv_export(rows):
-    out = io.StringIO()
-    fields = ["document", "item", "quantity", "unit", "rate", "currency", "amount", "location", "quote"]
-    writer = csv.DictWriter(out, fieldnames=fields)
-    writer.writeheader()
-    for row in rows:
-        writer.writerow({key: "'" + value if isinstance(value, str) and
-                         (value.lstrip().startswith(("=", "+", "-", "@")) or value.startswith(("\t", "\r", "\n"))) else value
-                         for key, value in ((key, row[key]) for key in fields)})
-    return out.getvalue()
-
-
-def bom():
-    uploads = st.file_uploader("Upload up to 10 BOQ documents", type=sorted(ext[1:] for ext in SUPPORTED), accept_multiple_files=True)
-    if st.button("Load AED sample batch"):
-        st.session_state.batch = process((path.name, path.read_bytes()) for path in sorted((ROOT / "samples").iterdir()))
-    if st.button("Process uploaded files", disabled=not uploads, type="primary"):
-        if len(uploads) > 10:
-            st.error("Select at most 10 files.")
-        else:
-            st.session_state.batch = process((file.name, file.getvalue()) for file in uploads)
-    st.caption("Rule-based extraction supports BOQ rows such as Item | Quantity | Unit | AED 85. Scanned PDFs require OCR first.")
-    rows, errors = st.session_state.get("batch", ([], []))
-    for error in errors:
-        st.warning(error)
-    if not rows:
-        return
-    totals = {}
-    for row in rows:
-        if row["amount"] is not None:
-            code = row["currency"]
-            totals[code] = totals.get(code, Decimal(0)) + Decimal(row["amount"])
-    left, right = st.columns(2)
-    left.metric("BOM line items", len(rows))
-    right.metric("Priced subtotal", " · ".join(f"{code} {amount:,.2f}" for code, amount in sorted(totals.items())) or "—")
-    st.dataframe([{k: row[k] for k in ("item", "quantity", "unit", "currency", "rate", "amount", "document")} for row in rows], hide_index=True)
-    index = st.selectbox("Review source evidence", range(len(rows)), format_func=lambda i: f"{i + 1}. {rows[i]['item']}")
-    st.code(rows[index]["quote"], language=None)
-    st.download_button("Download BOM CSV", csv_export(rows), "bom.csv", "text/csv")
-
-
-def seed_items():
-    return {
-        sku: {"name": name, "unit": unit, "on_hand": Decimal(on_hand), "reorder_point": Decimal(floor),
-              "target_level": Decimal(target), "lead_days": lead, "quotes": [
-                  {"supplier": "Sample supplier", "unit_price": Decimal(price),
-                   "quoted_on": date.today() - timedelta(days=age),
-                   "valid_until": date.today() + timedelta(days=7 if age == 0 else -1)}
-                  for age, price in ((21, base - 1), (14, base), (7, base + 1), (0, spot))
-              ], "movements": []}
-        for sku, name, unit, on_hand, floor, target, lead, base, spot in (
-            ("DUCT", "GI rectangular duct", "m²", 55, 20, 100, 12, 85, 77),
-            ("LED", "LED panel light", "pcs", 80, 20, 100, 7, 120, 128),
-        )
-    }
-
-
-def inventory():
-    st.caption("Inventory and quotes are stored for this browser session. Prices and stock in the sample are illustrative.")
-    if "inventory" not in st.session_state:
-        st.session_state.inventory = {}
-    items = st.session_state.inventory
-    if st.button("Load AED sample stock"):
-        for sku, item in seed_items().items():
-            items.setdefault(sku, item)
-    with st.expander("Create inventory item"):
-        with st.form("new_sku", clear_on_submit=True):
-            sku = st.text_input("SKU", max_chars=40)
-            name = st.text_input("Item name", max_chars=100)
-            unit = st.text_input("Unit", "pcs", max_chars=20)
-            floor = st.number_input("Reorder point", min_value=0.0, step=1.0)
-            target = st.number_input("Target stock", min_value=1.0, step=1.0)
-            lead = st.number_input("Lead time in days", min_value=0, max_value=365)
-            if st.form_submit_button("Create item"):
-                sku = sku.strip().upper()
-                if not (sku and name.strip() and unit.strip()) or sku in items or floor > target:
-                    st.error("Use a unique SKU, item name, unit, and a target at or above the reorder point.")
-                else:
-                    items[sku] = {"name": name.strip(), "unit": unit.strip(), "on_hand": Decimal(0),
-                                  "reorder_point": Decimal(str(floor)), "target_level": Decimal(str(target)),
-                                  "lead_days": lead, "quotes": [], "movements": []}
-    if not items:
-        return
-    sku = st.selectbox("Inventory item", list(items), format_func=lambda key: f"{key} · {items[key]['name']}")
-    item = items[sku]
-    with st.expander("Record stock movement"):
-        with st.form(f"movement_{sku}", clear_on_submit=True):
-            kind = st.selectbox("Movement type", ["Receive", "Issue"])
-            qty = st.number_input("Movement quantity", min_value=0.0, step=1.0)
-            note = st.text_input("Reference", max_chars=240)
-            if st.form_submit_button("Save movement"):
-                delta = Decimal(str(qty)) * (1 if kind == "Receive" else -1)
-                if not delta or not note.strip() or item["on_hand"] + delta < 0:
-                    st.error("Enter a positive quantity and a reference. Issues cannot exceed on-hand stock.")
-                else:
-                    item["on_hand"] += delta
-                    item["movements"].append({"Date": date.today(), "Change": str(delta), "Reference": note.strip()})
-    with st.expander("Record supplier quote"):
-        with st.form(f"quote_{sku}", clear_on_submit=True):
-            supplier = st.text_input("Supplier", max_chars=100)
-            price = st.number_input("Unit price in AED", min_value=0.0, step=0.01)
-            quoted = st.date_input("Quote date", max_value=date.today())
-            expiry = st.date_input("Valid until")
-            if st.form_submit_button("Save quote"):
-                if not supplier.strip() or not price or not quoted or not expiry or expiry < quoted:
-                    st.error("Enter a supplier, a positive price, and valid quote dates.")
-                else:
-                    item["quotes"].append({"supplier": supplier.strip(), "unit_price": Decimal(str(price)),
-                                           "quoted_on": quoted, "valid_until": expiry})
-    st.metric("On-hand stock", f"{item['on_hand']} {item['unit']}")
-    matching = [row for row in st.session_state.get("batch", ([], []))[0]
-                if row["unit"].casefold() == item["unit"].casefold()]
-    choice = st.selectbox("Demand source", range(len(matching) + 1),
-                          format_func=lambda i: "Enter manually" if i == 0 else f"{matching[i-1]['item']} · {matching[i-1]['quantity']} {item['unit']}")
-    demand = Decimal(matching[choice - 1]["quantity"]) if choice else Decimal(str(st.number_input("Planned quantity", min_value=0.0, step=1.0)))
-    urgent_date = st.checkbox("Set a deadline")
-    days = st.number_input("Days until needed", min_value=0, max_value=3650) if urgent_date else None
-    today = date.today()
-    active = sorted((quote for quote in item["quotes"] if quote["quoted_on"] <= today <= quote["valid_until"]),
-                    key=lambda quote: (quote["unit_price"], -quote["quoted_on"].toordinal()))
-    daily = {}
-    for quote in item["quotes"]:
-        day, price = quote["quoted_on"], quote["unit_price"]
-        if today - timedelta(days=90) <= day <= today:
-            daily[day] = min(daily.get(day, price), price)
+def extract_document(document):
     try:
-        need = Need(quantity=demand, days=days)
-    except ValueError:
-        st.error("Demand must fit the supported inventory precision of four decimal places.")
-        return
-    plan = recommendation(item, active, [{"quoted_on": day, "price": price} for day, price in daily.items()], need)
-    st.subheader(RECOMMENDATIONS[plan["action"]])
-    st.write(plan["rationale"])
-    left, right = st.columns(2)
-    left.metric("Suggested order", f"{plan['suggested_quantity']} {item['unit']}")
-    best = plan["best_quote"]
-    right.metric("Best active unit quote", f"AED {Decimal(best['unit_price']):,.2f}" if best else "—")
-    with st.expander("Quote history and stock ledger"):
-        st.write("Supplier quotes (AED)")
-        if item["quotes"]:
-            st.dataframe([{**quote, "unit_price": str(quote["unit_price"])} for quote in item["quotes"]], hide_index=True)
-        st.write("Stock movements")
-        if item["movements"]:
-            st.dataframe(item["movements"], hide_index=True)
+        chunks = read_chunks(document["filename"], document["content"])
+        rows, rejected = validate_rows(extract_demo(chunks), chunks)
+        if not rows:
+            raise ValueError("No structured BOQ rows found. Use a supported table format such as Item | Quantity | Unit | AED 85.")
+        document.update(status="complete", error=None, chunks=chunks,
+                        result={"rows": rows, "chunks": len(chunks), "rejected": rejected})
+    except (ValueError, UnicodeError) as exc:
+        document.update(status="failed", error=str(exc), result=None)
+    except Exception:
+        document.update(status="failed", error="Unable to read this document.", result=None)
+
+
+def session_batch(stores, files):
+    if not isinstance(files, list) or not 1 <= len(files) <= 10:
+        raise RequestError("Choose between one and ten documents.")
+    documents = []
+    for file in files:
+        name = Path(file["name"]).name
+        encoded = file["data"]
+        if len(encoded) > 10_666_668 or Path(name).suffix.lower() not in SUPPORTED:
+            raise RequestError("Each document must be a supported file up to 8 MB.")
+        content = base64.b64decode(encoded, validate=True)
+        if not 0 < len(content) <= 8_000_000:
+            raise RequestError("Each document must be a supported file up to 8 MB.")
+        document = {"id": str(uuid4()), "filename": name, "content": content, "reviews": {}}
+        extract_document(document)
+        if document["status"] == "complete":
+            document.pop("content")
+        documents.append(document)
+    id = str(uuid4())
+    stores[id] = {"id": id, "created_at": datetime.now(UTC).isoformat(), "documents": documents}
+    while len(stores) > 5:
+        del stores[next(iter(stores))]
+    return {"id": id}
+
+
+def batch_request(stores, method, path, body):
+    if path == "/batches":
+        if method == "POST":
+            return session_batch(stores, body)
+        return [
+            {"id": batch["id"], "created_at": batch["created_at"], "total": len(batch["documents"]),
+             "complete": sum(doc["status"] == "complete" for doc in batch["documents"]),
+             "failed": sum(doc["status"] == "failed" for doc in batch["documents"]),
+             "first_filename": batch["documents"][0]["filename"]}
+            for batch in reversed(stores.values())
+        ]
+    if match := re.fullmatch(rf"/batches/({ID})(/search)?", path):
+        batch = stores.get(match[1])
+        if not batch:
+            raise RequestError("Batch not found.", 404)
+        if match[2]:
+            term = str(body["query"]).strip().casefold()
+            return [{"filename": doc["filename"], "location": chunk["location"], "body": chunk["body"]}
+                    for doc in batch["documents"] for chunk in doc.get("chunks", [])
+                    if term and term in chunk["body"].casefold()][:6]
+        return {"id": batch["id"], "documents": [
+            {key: value for key, value in doc.items() if key not in {"content", "chunks"}}
+            for doc in batch["documents"]]}
+    if match := re.fullmatch(rf"/documents/({ID})/(?:rows/([0-9]+)/review|retry)", path):
+        doc = next((doc for batch in stores.values() for doc in batch["documents"] if doc["id"] == match[1]), None)
+        if not doc:
+            raise RequestError("Document not found.", 404)
+        if match[2] is None and method == "POST":
+            if doc["status"] != "failed":
+                raise RequestError("Only failed documents can be retried.", 409)
+            extract_document(doc)
+            if doc["status"] == "complete":
+                doc.pop("content")
+            return {"status": doc["status"]}
+        if match[2] is not None and method == "PUT":
+            if not doc["result"] or int(match[2]) >= len(doc["result"]["rows"]):
+                raise RequestError("BOM row not found.", 404)
+            review = Review.model_validate(body)
+            record = {"decision": review.decision, "note": review.note.strip()}
+            doc["reviews"][match[2]] = record
+            return record
+    raise RequestError("Endpoint unavailable.", 404)
+
+
+def seed(items):
+    today = date.today()
+    for sku, name, unit, count, floor, target, lead, base, current in (
+        ("DEMO-AED-DUCT", "GI rectangular duct", "m²", 55, 20, 100, 12, 85, 77),
+        ("DEMO-AED-LED", "LED panel light", "pcs", 80, 20, 100, 7, 120, 128),
+    ):
+        if any(item["sku"] == sku for item in items.values()):
+            continue
+        id = str(uuid4())
+        items[id] = {"id": id, "sku": sku, "name": name, "unit": unit, "currency": "AED",
+                     "on_hand": Decimal(count), "reorder_point": Decimal(floor),
+                     "target_level": Decimal(target), "lead_days": lead, "movements": [], "quotes": [
+                        {"id": str(uuid4()), "supplier": "Sample supplier", "unit_price": Decimal(price),
+                         "quoted_on": today - timedelta(days=age),
+                         "valid_until": today + timedelta(days=-1 if age else 7)}
+                        for age, price in [(21, base - 1), (14, base), (7, base + 1), (0, current)]
+                     ]}
+
+
+def public_item(item):
+    return output({key: value for key, value in item.items() if key not in {"movements", "quotes", "movement_ids"}})
+
+
+def inventory_request(items, method, path, body):
+    if path == "/inventory/sample" and method == "POST":
+        seed(items)
+        return {"loaded": True}
+    if path == "/inventory/items":
+        if method == "GET":
+            return [public_item(item) for item in items.values()]
+        if method == "POST":
+            value = Item.model_validate(body).model_dump()
+            if any(item["sku"] == value["sku"] for item in items.values()):
+                raise RequestError("This SKU already exists.", 409)
+            id = str(uuid4())
+            items[id] = item = {"id": id, **value, "on_hand": Decimal(0), "quotes": [], "movements": []}
+            return public_item(item)
+    if match := re.fullmatch(rf"/inventory/items/({ID})(?:/(movements|quotes|plan))?", path):
+        item = items.get(match[1])
+        if item is None:
+            raise RequestError("SKU not found.", 404)
+        if match[2] is None and method == "PUT":
+            value = Item.model_validate(body).model_dump()
+            if any(item[key] != value[key] for key in ("sku", "unit", "currency")):
+                raise RequestError("The SKU, unit, and currency are fixed for existing stock.", 409)
+            item.update(value)
+            return public_item(item)
+        if match[2] == "movements" and method == "POST":
+            entry = Movement.model_validate(body)
+            movements = item.setdefault("movement_ids", {})
+            if entry.request_id in movements:
+                if movements[entry.request_id] != entry:
+                    raise RequestError("Stock movement request already used.", 409)
+                return {"on_hand": str(item["on_hand"])}
+            delta = entry.quantity if entry.kind == "receive" else -entry.quantity
+            if item["on_hand"] + delta < 0:
+                raise RequestError("Issue quantity exceeds available stock.", 409)
+            item["on_hand"] += delta
+            movements[entry.request_id] = entry
+            item["movements"].append({"id": str(entry.request_id), "quantity": str(delta), "note": entry.note,
+                                      "created_at": datetime.now(UTC).isoformat()})
+            return {"on_hand": str(item["on_hand"])}
+        if match[2] == "quotes" and method == "POST":
+            quote = {"id": str(uuid4()), **Quote.model_validate(body).model_dump()}
+            item["quotes"].append(quote)
+            return output(quote)
+        if match[2] == "plan" and method == "POST":
+            today = date.today()
+            need = Need.model_validate(body)
+            active = sorted((quote for quote in item["quotes"] if quote["quoted_on"] <= today <= quote["valid_until"]),
+                            key=lambda quote: (quote["unit_price"], -quote["quoted_on"].toordinal()))
+            daily = {}
+            for quote in item["quotes"]:
+                day, price = quote["quoted_on"], quote["unit_price"]
+                if today - timedelta(days=90) <= day <= today:
+                    daily[day] = min(daily.get(day, price), price)
+            return {"item": public_item(item), "quotes": [output(quote) for quote in reversed(item["quotes"][-30:])],
+                    "movements": list(reversed(item["movements"][-30:])), "plan": recommendation(
+                        item, active, [{"quoted_on": day, "price": price} for day, price in daily.items()], need)}
+    raise RequestError("Endpoint unavailable.", 404)
+
+
+def dispatch(state, request):
+    id, path, method = request["id"], request["path"], request["method"]
+    try:
+        if path == "/info" and method == "GET":
+            data = {"mode": "demo"}
+        elif path.startswith("/inventory/"):
+            data = inventory_request(state["items"], method, path, request["body"])
+        else:
+            data = batch_request(state["batches"], method, path, request["body"])
+        return {"id": id, "status": 200, "body": jsonable_encoder(data)}
+    except RequestError as exc:
+        return {"id": id, "status": exc.status, "body": {"detail": str(exc)}}
+    except ValidationError as exc:
+        return {"id": id, "status": 422, "body": {"detail": [
+            {"msg": item["msg"]} for item in exc.errors(include_input=False)]}}
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return {"id": id, "status": 400, "body": {"detail": "Invalid estimator request."}}
 
 
 def render():
     st.set_page_config(page_title="Intelligent Estimator", page_icon="📋", layout="wide")
-    st.title("Intelligent Estimator")
-    st.caption("AED bill of materials, stock ledger, and purchase timing")
-    estimate, stock = st.tabs(["Bill of materials", "Inventory & buying"])
-    with estimate:
-        bom()
-    with stock:
-        inventory()
+    st.html("""
+        <style>
+        [data-testid="stAppHeader"], [data-testid="stHeader"] {display:none;}
+        [data-testid="stMainBlockContainer"] {padding:0; max-width:none;}
+        [data-testid="stElementContainer"]:has(iframe) {line-height:0;}
+        iframe[title$=".estimator_workspace"] {display:block; border:0;}
+        </style>
+    """)
+    state = st.session_state.setdefault("estimator", {"batches": {}, "items": {}, "reply": None})
+    request = dashboard(reply=state["reply"], key="workspace")
+    if isinstance(request, dict) and request.get("id") and request["id"] != (state["reply"] or {}).get("id"):
+        state["reply"] = dispatch(state, request)
+        st.rerun()
 
 
 if __name__ == "__main__":
