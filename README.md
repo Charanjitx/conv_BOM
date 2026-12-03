@@ -1,7 +1,5 @@
 # Intelligent Estimator & Automated BOM
 
-A Next.js and TypeScript procurement workspace backed by Python, FastAPI, PostgreSQL with pgvector, LangChain, and OpenAI. The browser communicates through the Next.js API routes, so the OpenAI key stays in the FastAPI process.
-
 ## Show the Next.js demo without an API key
 
 Install Node.js 22 or newer. From this folder, run:
