@@ -71,4 +71,6 @@ Hosted OpenAI usage requires available API credit or billing. Eligible promotion
 
 Deploy branch `main` with **Main file path** set to `streamlit_app.py`. To start locally, install `requirements.txt` and run `streamlit run streamlit_app.py`. Load the AED sample batch and stock to demonstrate the BOM, inventory, and purchase planner.
 
+The Streamlit app runs the same React BOM and inventory dashboard as the Next.js project. Its built frontend is committed in `streamlit_ui/`, so Community Cloud can serve it without a Node build. To rebuild locally after changing the frontend, install its dependencies with `npm ci --prefix frontend`, install esbuild temporarily with `npm install --prefix /tmp/estimator-ui-build esbuild`, and run `ESTIMATOR_ESBUILD=/tmp/estimator-ui-build/node_modules/esbuild node scripts/build_streamlit_ui.cjs` from the repository root.
+
 The Streamlit app uses rule-based extraction for sample-format BOQs and stores inventory changes in the current browser session. Use the Docker deployment for PostgreSQL persistence, batch history, and optional AI extraction.
